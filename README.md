@@ -1,7 +1,7 @@
 # MoneyMap
 
 - [Open MoneyMap on Vercel](https://moneymap-eta-murex.vercel.app/)
-- [Download the Word project report](./docs/project-report.docx?raw=true)
+- [Download the Word project report](./docs/MoneyMap.docx?raw=true)
 
 A personal income, spending, and category-budget tracker for INR. It runs entirely in the browser, with no account, backend, analytics, or bank connection.
 
