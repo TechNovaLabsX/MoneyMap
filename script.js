@@ -37,13 +37,27 @@ function persist(){
 }
 function select(id,list){$(id).replaceChildren(...list.map(x=>{const e=mk("option",x);e.value=x;return e;}));}
 function resetForm(){edit=null;$("transaction").reset();$("date").value=localDate();select("category",cats.expense);$("entry").textContent="Add a transaction";$("save").textContent="Save transaction";$("cancel").hidden=true;}
+function prefill(row){
+ $("type").value=row.type;select("category",cats[row.type]);$("category").value=row.category;$("date").value=row.date;$("amount").value=(row.cents/100).toFixed(2);$("note").value=row.note;
+ $("cancel").hidden=false;$("amount").focus();
+}
 function startEdit(row){
- edit=row.id;$("type").value=row.type;select("category",cats[row.type]);$("category").value=row.category;$("date").value=row.date;$("amount").value=(row.cents/100).toFixed(2);$("note").value=row.note;
- $("entry").textContent="Edit transaction";$("save").textContent="Save changes";$("cancel").hidden=false;$("amount").focus();
+ edit=row.id;prefill(row);$("entry").textContent="Edit transaction";$("save").textContent="Save changes";
+}
+function startCopy(row){
+ edit=null;prefill(row);$("entry").textContent="Copy transaction";$("save").textContent="Save as new";
+ message("Review the copy before saving. The original will not change.");
+}
+function dateFilter(){
+ const from=$("date-from").value,through=$("date-through").value;
+ return {from,through,invalid:!!((from&&!day(from))||(through&&!day(through))||(from&&through&&from>through))};
 }
 function shownRows(rows){
  const filter=$("filter").value,q=$("search").value.trim().toLocaleLowerCase();
- return rows.filter(r=>(filter==="all"||filter===r.type)&&[r.category,r.note].some(field=>field.toLocaleLowerCase().includes(q)));
+ const range=dateFilter();
+ if(range.invalid)return [];
+ return rows.filter(r=>(filter==="all"||filter===r.type)&&(!range.from||r.date>=range.from)&&(!range.through||r.date<=range.through)&&
+  [r.category,r.note].some(field=>field.toLocaleLowerCase().includes(q)));
 }
 function csvField(value,guard=false){
  let s=String(value);
@@ -51,6 +65,7 @@ function csvField(value,guard=false){
  return '"'+s.replaceAll('"','""')+'"';
 }
 function downloadCSV(){
+ if(dateFilter().invalid){message("Check the selected date range.");return;}
  const month=$("month").value,rows=shownRows(state.transactions.filter(r=>r.date.startsWith(month+"-")).sort((a,b)=>b.date.localeCompare(a.date)));
  if(!rows.length){message("No matching transactions to export.");return;}
  const values=[["Date","Type","Category","Note","Amount (INR)"].map(v=>csvField(v)).join(",")];
@@ -104,14 +119,25 @@ function render(){
   if(spent>limit)label.className="over";const bar=mk("progress");bar.max=limit;bar.value=Math.min(spent,limit);bar.setAttribute("aria-label",label.textContent);li.append(label,bar);return li;
  }));
  if(!$("budgets").children.length)$("budgets").append(mk("li","No monthly limits set."));
- const list=shownRows(rows);$("empty").hidden=!!list.length;$("table").hidden=!list.length;
+ const range=dateFilter();
+ $("date-feedback").textContent=range.invalid?"Choose a valid date range: From must be on or before Through.":
+  (range.from||range.through)?"Date range applies to the transaction table and CSV for this month.":"";
+ $("csv-export").disabled=range.invalid;
+ const list=shownRows(rows);$("empty").hidden=range.invalid||!!list.length;$("table").hidden=!list.length;
  $("rows").replaceChildren(...list.map(row=>{
-  const tr=mk("tr");for(const x of [row.date,row.type,row.category,row.note||"—",pretty(row.cents)])tr.append(mk("td",x));
-  const cell=mk("td"),change=mk("button","Edit"),del=mk("button","Delete");change.addEventListener("click",()=>startEdit(row));
+  const tr=mk("tr");tr.setAttribute("role","row");
+  for(const [label,value] of [["Date",row.date],["Type",row.type],["Category",row.category],["Note",row.note||"—"],["Amount",pretty(row.cents)]]){
+   const part=mk("td"),visual=mk("span",label),data=mk("span",value);
+   part.setAttribute("role","cell");visual.className="narrow-label";visual.setAttribute("aria-hidden","true");part.append(visual,data);tr.append(part);
+  }
+  const cell=mk("td"),change=mk("button","Edit"),copy=mk("button","Copy"),del=mk("button","Delete");
+  change.addEventListener("click",()=>startEdit(row));copy.className="secondary";copy.addEventListener("click",()=>startCopy(row));
   del.addEventListener("click",()=>{if(!confirm("Delete this transaction?"))return;state.transactions=state.transactions.filter(x=>x.id!==row.id);if(edit===row.id)resetForm();persist();message("Transaction deleted.");});
-  cell.append(change,del);tr.append(cell);return tr;
+  cell.setAttribute("role","cell");cell.append(change,copy,del);tr.append(cell);return tr;
  }));
 }
+for(const input of ["date-from","date-through"])$(input).addEventListener("change",render);
+$("clear-dates").addEventListener("click",()=>{$("date-from").value="";$("date-through").value="";render();});
 $("type").addEventListener("change",()=>select("category",cats[$("type").value]));
 $("month").addEventListener("input",()=>{if(!monthKey($("month").value))$("month").value=localDate().slice(0,7);render();});
 $("filter").addEventListener("change",render);$("search").addEventListener("input",render);$("csv-export").addEventListener("click",downloadCSV);$("cancel").addEventListener("click",resetForm);

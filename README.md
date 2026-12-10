@@ -16,6 +16,12 @@ Open the folder in VS Code and serve it with the Live Server extension, or run `
 
 5. Choose **Download matching CSV** to save only the visible rows. Formula-like text is prefixed before export to reduce spreadsheet formula risks. CSV and JSON are not encrypted.
 
+## Reuse and filter transactions
+
+Use **From date** and **Through date** to narrow the transaction table and CSV within the selected month. Dates are inclusive. Choose **Clear dates** to return to the full month; an invalid range cannot be exported. Monthly totals and insights still use the whole selected month.
+
+Choose **Copy** on a row to prefill a new transaction. Review the fields, change anything you need, and choose **Save as new**. The original stays unchanged. Cancelling a copy adds nothing.
+
 ## Spending insights
 
 Change the month to see income, expense and balance changes from the previous calendar month. If no records exist for that earlier month, the app says so instead of implying recorded zero spending. The category view ranks recorded expenses and shows amounts and share of total; income is not included. Search and type filters do not change either calculation.
