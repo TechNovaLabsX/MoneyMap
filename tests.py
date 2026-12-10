@@ -3,6 +3,8 @@ from datetime import date
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+import csv
+import io
 import os
 from pathlib import Path
 from threading import Thread
@@ -54,6 +56,25 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=root)) as se
             page.locator("#month").fill("2021-01")
             expect(page.locator("#income")).to_have_text("₹0.00")
             page.locator("#month").fill(today[:7])
+            page.locator("#search").fill("grocer")
+            expect(page.locator("#rows tr")).to_have_count(1)
+            expect(page.locator("#rows")).to_contain_text("Groceries")
+            expect(page.locator("#balance")).to_have_text("₹4,349.90")
+            if os.getenv("MONEYMAP_FIXTURE_CAPTURE") and width == 1280:
+                page.screenshot(path=os.environ["MONEYMAP_FIXTURE_CAPTURE"],full_page=True,type="jpeg",quality=86)
+            page.get_by_role("button", name="Edit", exact=True).click()
+            page.locator("#note").fill('=Groceries, "sample"')
+            page.locator("#save").click()
+            with page.expect_download() as csv_info:
+                page.locator("#csv-export").click()
+            extracted=list(csv.reader(io.StringIO(csv_info.value.path().read_bytes().decode("utf-8-sig"))))
+            assert extracted[0] == ["Date","Type","Category","Note","Amount (INR)"]
+            assert len(extracted) == 2 and extracted[1][3] == "'=Groceries, \"sample\"" and extracted[1][4] == "650.10"
+            page.locator("#search").fill("absent selection")
+            expect(page.locator("#empty")).to_be_visible()
+            page.locator("#csv-export").click()
+            expect(page.locator("#message")).to_have_text("No matching transactions to export.")
+            page.locator("#search").fill("")
             with page.expect_download() as info:
                 page.locator("#export").click()
             raw = info.value.path().read_bytes()

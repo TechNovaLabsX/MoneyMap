@@ -41,6 +41,24 @@ function startEdit(row){
  edit=row.id;$("type").value=row.type;select("category",cats[row.type]);$("category").value=row.category;$("date").value=row.date;$("amount").value=(row.cents/100).toFixed(2);$("note").value=row.note;
  $("entry").textContent="Edit transaction";$("save").textContent="Save changes";$("cancel").hidden=false;$("amount").focus();
 }
+function shownRows(rows){
+ const filter=$("filter").value,q=$("search").value.trim().toLocaleLowerCase();
+ return rows.filter(r=>(filter==="all"||filter===r.type)&&[r.category,r.note].some(field=>field.toLocaleLowerCase().includes(q)));
+}
+function csvField(value,guard=false){
+ let s=String(value);
+ if(guard&&/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;
+ return '"'+s.replaceAll('"','""')+'"';
+}
+function downloadCSV(){
+ const month=$("month").value,rows=shownRows(state.transactions.filter(r=>r.date.startsWith(month+"-")).sort((a,b)=>b.date.localeCompare(a.date)));
+ if(!rows.length){message("No matching transactions to export.");return;}
+ const values=[["Date","Type","Category","Note","Amount (INR)"].map(v=>csvField(v)).join(",")];
+ for(const r of rows)values.push([csvField(r.date),csvField(r.type),csvField(r.category),csvField(r.note,true),csvField((r.cents/100).toFixed(2))].join(","));
+ const url=URL.createObjectURL(new Blob(["\uFEFF"+values.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"})),a=mk("a");
+ a.href=url;a.download="moneymap-"+month+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ message("CSV downloaded. It contains your matching transaction data.");
+}
 function render(){
  const mon=$("month").value, rows=state.transactions.filter(r=>r.date.startsWith(mon+"-")).sort((a,b)=>b.date.localeCompare(a.date));
  const sums=rows.reduce((s,x)=>{s[x.type]+=x.cents;return s;},{expense:0,income:0});
@@ -51,7 +69,7 @@ function render(){
   if(spent>limit)label.className="over";const bar=mk("progress");bar.max=limit;bar.value=Math.min(spent,limit);bar.setAttribute("aria-label",label.textContent);li.append(label,bar);return li;
  }));
  if(!$("budgets").children.length)$("budgets").append(mk("li","No monthly limits set."));
- const filter=$("filter").value,list=rows.filter(r=>filter==="all"||filter===r.type);$("empty").hidden=!!list.length;$("table").hidden=!list.length;
+ const list=shownRows(rows);$("empty").hidden=!!list.length;$("table").hidden=!list.length;
  $("rows").replaceChildren(...list.map(row=>{
   const tr=mk("tr");for(const x of [row.date,row.type,row.category,row.note||"—",pretty(row.cents)])tr.append(mk("td",x));
   const cell=mk("td"),change=mk("button","Edit"),del=mk("button","Delete");change.addEventListener("click",()=>startEdit(row));
@@ -61,7 +79,7 @@ function render(){
 }
 $("type").addEventListener("change",()=>select("category",cats[$("type").value]));
 $("month").addEventListener("input",()=>{if(!monthKey($("month").value))$("month").value=localDate().slice(0,7);render();});
-$("filter").addEventListener("change",render);$("cancel").addEventListener("click",resetForm);
+$("filter").addEventListener("change",render);$("search").addEventListener("input",render);$("csv-export").addEventListener("click",downloadCSV);$("cancel").addEventListener("click",resetForm);
 $("transaction").addEventListener("submit",e=>{
  e.preventDefault();const date=$("date").value, amount=cents($("amount").value),type=$("type").value,category=$("category").value,note=$("note").value.trim();
  if(!day(date)||amount===null||!cats[type]?.includes(category)||note.length>100){message("Check the date, amount, category and note.");return;}
