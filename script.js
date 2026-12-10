@@ -59,9 +59,44 @@ function downloadCSV(){
  a.href=url;a.download="moneymap-"+month+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  message("CSV downloaded. It contains your matching transaction data.");
 }
+function previousMonth(key){
+ const [year,month]=key.split("-").map(Number);
+ if(year===1&&month===1)return null;
+ return month===1?String(year-1).padStart(4,"0")+"-12":key.slice(0,5)+String(month-1).padStart(2,"0");
+}
+const signed=value=>value===0?pretty(0):(value<0?"−":"+")+pretty(Math.abs(value));
+const percent=new Intl.NumberFormat("en-IN",{style:"percent",maximumFractionDigits:1});
+function summarize(records){
+ return records.reduce((s,x)=>{s[x.type]+=x.cents;return s;},{expense:0,income:0});
+}
+function renderInsights(mon,rows,current){
+ const previous=previousMonth(mon);
+ const earlier=previous?state.transactions.filter(x=>x.date.startsWith(previous+"-")):[];
+ const before=summarize(earlier);
+ const label=$("comparison-label"), list=$("comparison");
+ label.textContent=!previous?"The selected month has no earlier calendar month in this tracker.":
+  earlier.length?"Change from "+previous+" to "+mon+".":"No recorded transactions in "+previous+".";
+ list.replaceChildren();
+ if(earlier.length){
+  for(const [name,delta] of [["Income",current.income-before.income],["Expenses",current.expense-before.expense],
+  ["Balance",(current.income-current.expense)-(before.income-before.expense)]]){
+   const group=mk("div");group.append(mk("dt",name),mk("dd",signed(delta)));list.append(group);
+  }
+ }
+ const categories=new Map();
+ for(const r of rows)if(r.type==="expense")categories.set(r.category,(categories.get(r.category)??0)+r.cents);
+ const portions=[...categories].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+ $("category-empty").hidden=portions.length>0;
+ $("category-share").replaceChildren(...portions.map(([category,amount])=>{
+  const item=mk("li"),label=mk("span",category+": "+pretty(amount)+" ("+percent.format(amount/current.expense)+")");
+  const bar=mk("meter");bar.min=0;bar.max=current.expense;bar.value=amount;bar.setAttribute("aria-label",label.textContent);
+  item.append(label,bar);return item;
+ }));
+}
 function render(){
  const mon=$("month").value, rows=state.transactions.filter(r=>r.date.startsWith(mon+"-")).sort((a,b)=>b.date.localeCompare(a.date));
- const sums=rows.reduce((s,x)=>{s[x.type]+=x.cents;return s;},{expense:0,income:0});
+ const sums=summarize(rows);
+ renderInsights(mon,rows,sums);
  $("income").textContent=pretty(sums.income);$("expenses").textContent=pretty(sums.expense);$("balance").textContent=pretty(sums.income-sums.expense);
  const limits=state.budgets[mon]??{};
  $("budgets").replaceChildren(...Object.entries(limits).map(([cat,limit])=>{

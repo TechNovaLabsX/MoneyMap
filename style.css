@@ -3,3 +3,5 @@
 form{grid-template-columns:repeat(2,minmax(0,1fr))}label>input,label>select{width:100%;min-width:0}
 
 .csv-tools{display:flex;gap:.65rem;align-items:end;flex-wrap:wrap;margin:.65rem 0}.csv-tools label{display:grid;gap:.2rem}.csv-tools button{align-self:end}
+
+.insight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.insight-grid>div{border:1px solid var(--line);border-radius:12px;padding:.9rem;min-width:0}.insight-grid h3{font-size:1.02rem;margin:0 0 .4rem}.insight-grid dl,.insight-grid ul{padding:0;margin:0}.insight-grid dl div{display:flex;justify-content:space-between;gap:.6rem;padding:.25rem 0}.insight-grid dd{margin:0;text-align:right;font-weight:650;overflow-wrap:anywhere}#category-share{list-style:none}#category-share li{padding:.25rem 0}#category-share span{display:block}#category-share meter{width:100%}@media(max-width:680px){.insight-grid{grid-template-columns:minmax(0,1fr)}}

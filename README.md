@@ -16,6 +16,10 @@ Open the folder in VS Code and serve it with the Live Server extension, or run `
 
 5. Choose **Download matching CSV** to save only the visible rows. Formula-like text is prefixed before export to reduce spreadsheet formula risks. CSV and JSON are not encrypted.
 
+## Spending insights
+
+Change the month to see income, expense and balance changes from the previous calendar month. If no records exist for that earlier month, the app says so instead of implying recorded zero spending. The category view ranks recorded expenses and shows amounts and share of total; income is not included. Search and type filters do not change either calculation.
+
 ## Architecture and privacy
 
 - `index.html` contains semantic forms, monthly summary, budget list, transaction history and backup controls.
@@ -26,4 +30,4 @@ Open the folder in VS Code and serve it with the Live Server extension, or run `
 
 ## Verify
 
-Install Python Playwright and Chromium, then run `python tests.py`. Set `CHROMIUM_EXECUTABLE` to use an already installed browser. Tests cover monthly calculations, category limits, edit/delete, persistence, backup round trip, duplicate handling, search, CSV escaping and formula guards, and mobile overflow.
+Install Python Playwright and Chromium, then run `python tests.py`. Set `CHROMIUM_EXECUTABLE` to use an already installed browser. Tests cover monthly calculations, category limits, edit/delete, persistence, backup round trip, duplicate handling, search, CSV escaping and formula guards, cross-year month comparison, category shares, and mobile overflow.

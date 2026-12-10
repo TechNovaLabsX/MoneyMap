@@ -95,6 +95,29 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=root)) as se
             page.once("dialog", lambda d:d.accept())
             page.get_by_role("button",name="Delete",exact=True).click()
             expect(page.locator("#expenses")).to_have_text("₹0.00")
+            test_records={
+                "version":1,"budgets":{},"transactions":[
+                {"id":"past1","date":"2024-12-05","type":"income","category":"Salary","cents":200000,"note":"Example"},
+                {"id":"past2","date":"2024-12-06","type":"expense","category":"Food","cents":20000,"note":"Example"},
+                {"id":"now1","date":"2025-01-02","type":"income","category":"Salary","cents":220000,"note":"Example"},
+                {"id":"now2","date":"2025-01-03","type":"expense","category":"Food","cents":40000,"note":"Groceries"},
+                {"id":"now3","date":"2025-01-03","type":"expense","category":"Bills","cents":10000,"note":"Utilities"}]}
+            page.evaluate("(data)=>localStorage.setItem('moneymap.v1',JSON.stringify(data))",test_records)
+            page.reload()
+            page.locator("#month").fill("2025-01")
+            expect(page.locator("#comparison-label")).to_have_text("Change from 2024-12 to 2025-01.")
+            expect(page.locator("#comparison dd")).to_have_text(["+₹200.00","+₹300.00","−₹100.00"])
+            expect(page.locator("#category-share span")).to_have_text(["Food: ₹400.00 (80%)","Bills: ₹100.00 (20%)"])
+            page.locator("#search").fill("utilities")
+            expect(page.locator("#rows tr")).to_have_count(1)
+            expect(page.locator("#category-share meter")).to_have_count(2)
+            if os.getenv("MONEYMAP_INSIGHTS_CAPTURE") and width == 390:
+                page.locator("#insights").locator("..").screenshot(path=os.environ["MONEYMAP_INSIGHTS_CAPTURE"],type="jpeg",quality=92)
+            page.locator("#month").fill("2024-12")
+            expect(page.locator("#comparison-label")).to_have_text("No recorded transactions in 2024-11.")
+            page.locator("#month").fill("2025-02")
+            expect(page.locator("#category-empty")).to_be_visible()
+            expect(page.locator("#category-share meter")).to_have_count(0)
             assert not errors, errors
             assert all(r.startswith(origin) for r in requests), requests
             print(f"MoneyMap at {width} px: passed totals, limits, edit/delete, persistence, backup validation and network isolation.")
