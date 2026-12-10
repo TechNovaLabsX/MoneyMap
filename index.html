@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="A private, browser-only budget tracker."><title>MoneyMap | Monthly budget tracker</title><link rel="stylesheet" href="./style.css"><script defer src="./script.js"></script></head>
+<body><main>
+<header><p class="eyebrow">PERSONAL FINANCE TRACKER</p><h1>MoneyMap</h1><p>Log income and spending, set monthly limits, and see what is left. Your records stay in this browser unless you download a backup.</p></header>
+<section aria-labelledby="overview"><div class="section-head"><h2 id="overview">Monthly overview</h2><label>Month <input id="month" type="month"></label></div>
+<div class="metrics"><div>Income<strong id="income">₹0</strong></div><div>Expenses<strong id="expenses">₹0</strong></div><div>Balance<strong id="balance">₹0</strong></div></div><p id="storage" class="hint" role="status"></p></section>
+<div class="columns">
+<section aria-labelledby="entry"><h2 id="entry">Add a transaction</h2>
+<form id="transaction"><label>Type<select id="type"><option value="expense">Expense</option><option value="income">Income</option></select></label><label>Category<select id="category"></select></label><label>Date<input id="date" type="date" required></label><label>Amount (INR)<input id="amount" type="number" required min=".01" max="10000000" step=".01" inputmode="decimal"></label><label class="full">Note <input id="note" maxlength="100" placeholder="Optional"></label><button id="save">Save transaction</button><button type="button" id="cancel" hidden>Cancel edit</button></form></section>
+<section aria-labelledby="budget-title"><h2 id="budget-title">Category budgets</h2>
+<form id="budget"><label>Category<select id="budget-category"></select></label><label>Limit (INR)<input id="limit" type="number" required min="0" max="10000000" step=".01" inputmode="decimal"></label><button>Save monthly limit</button></form><p class="hint">A zero limit removes that category’s budget for the selected month.</p><ul id="budgets"></ul></section></div>
+<section aria-labelledby="history"><div class="section-head"><h2 id="history">Transactions</h2><label>Filter <select id="filter"><option value="all">All</option><option value="expense">Expenses</option><option value="income">Income</option></select></label></div>
+<p id="empty">No matching transactions yet.</p><div class="table-wrap"><table id="table" hidden><thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Note</th><th>Amount</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section aria-labelledby="backup-title"><h2 id="backup-title">Backup</h2><p>Export a JSON backup for this browser or another device. Import combines records and skips existing transaction IDs; existing monthly limits take precedence. The download contains your entered data in plain text.</p><div class="backup"><button id="export">Download backup</button><label>Restore from a JSON backup<input id="import" type="file" accept=".json,application/json"></label></div></section>
+<output id="message" role="status" aria-live="polite"></output>
+<footer>Local tracking only. Not connected to a bank and not financial advice.</footer></main></body></html>
