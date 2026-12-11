@@ -37,3 +37,15 @@ Change the month to see income, expense and balance changes from the previous ca
 ## Verify
 
 Install Python Playwright and Chromium, then run `python tests.py`. Set `CHROMIUM_EXECUTABLE` to use an already installed browser. Tests cover monthly calculations, category limits, edit/delete, persistence, backup round trip, duplicate handling, search, CSV escaping and formula guards, cross-year month comparison, category shares, and mobile overflow.
+
+### Saving with more than one tab
+
+Open or reload all MoneyMap tabs to use the same version. On HTTPS or localhost,
+a current browser that supports the Web Locks API saves each change against the
+latest journal. New entries from separate tabs are kept, and a stale edit is
+rejected without clearing the form. Browsers without that API can view and
+download a backup but cannot change records. Data remains in the same local
+journal; this is not cloud sync.
+
+Run `python multi_tab_test.py` to check concurrent additions, stale transaction
+and budget edits, draft preservation, and the read-only fallback.

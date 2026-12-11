@@ -26,26 +26,55 @@ function normalized(payload){
  }
  return clean;
 }
-let state=blank(), edit=null;
-try {const old=localStorage.getItem(key);if(old)state=normalized(JSON.parse(old));$("storage").textContent="Records are stored on this browser only.";}
-catch{$("storage").textContent="Could not read browser storage. Export a backup before closing this tab.";}
-function message(txt){$("message").textContent=txt;}
-function persist(){
- try{localStorage.setItem(key,JSON.stringify(state));$("storage").textContent="Saved on this browser only.";}
- catch{$("storage").textContent="Browser storage is unavailable. Download a backup before closing this tab.";}
- render();
+let state=blank(), edit=null, editBase=null, budgetDraft=null, pending=false;
+const rowEqual=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+function readJournal(){
+ const raw=localStorage.getItem(key);
+ return raw===null?blank():normalized(JSON.parse(raw));
 }
+try {state=readJournal();$("storage").textContent="Records are stored on this browser only.";}
+catch{$("storage").textContent="Could not read browser storage. No records will be overwritten.";}
+function message(txt){$("message").textContent=txt;}
+async function changeJournal(apply){
+ if(pending)return false;
+ if(!navigator.locks?.request){
+  message("This browser cannot safely save across tabs. Open MoneyMap in a current browser to make changes, or download a backup.");
+  return false;
+ }
+ pending=true;
+ try{
+  await navigator.locks.request(key+".write", {mode:"exclusive"}, ()=>{
+   const latest=readJournal();
+   const next=normalized(apply(latest));
+   localStorage.setItem(key,JSON.stringify(next));
+   state=next;
+  });
+  $("storage").textContent="Saved on this browser only.";
+  render();
+  return true;
+ }catch(error){
+  try{state=readJournal();render();}catch{}
+  message(error?.name==="MoneyMapConflict"?error.message:"Not saved. Browser storage is unavailable or invalid; your form is unchanged.");
+  return false;
+ }finally{pending=false;}
+}
+function conflict(text){const e=new Error(text);e.name="MoneyMapConflict";throw e;}
+window.addEventListener("storage",event=>{
+ if(event.storageArea!==localStorage||(event.key!==key&&event.key!==null))return;
+ try{state=readJournal();render();$("storage").textContent="Updated from another tab. Your form was kept.";}
+ catch{$("storage").textContent="Could not read changes from another tab.";}
+});
 function select(id,list){$(id).replaceChildren(...list.map(x=>{const e=mk("option",x);e.value=x;return e;}));}
-function resetForm(){edit=null;$("transaction").reset();$("date").value=localDate();select("category",cats.expense);$("entry").textContent="Add a transaction";$("save").textContent="Save transaction";$("cancel").hidden=true;}
+function resetForm(){edit=null;editBase=null;$("transaction").reset();$("date").value=localDate();select("category",cats.expense);$("entry").textContent="Add a transaction";$("save").textContent="Save transaction";$("cancel").hidden=true;}
 function prefill(row){
  $("type").value=row.type;select("category",cats[row.type]);$("category").value=row.category;$("date").value=row.date;$("amount").value=(row.cents/100).toFixed(2);$("note").value=row.note;
  $("cancel").hidden=false;$("amount").focus();
 }
 function startEdit(row){
- edit=row.id;prefill(row);$("entry").textContent="Edit transaction";$("save").textContent="Save changes";
+ edit=row.id;editBase={...row};prefill(row);$("entry").textContent="Edit transaction";$("save").textContent="Save changes";
 }
 function startCopy(row){
- edit=null;prefill(row);$("entry").textContent="Copy transaction";$("save").textContent="Save as new";
+ edit=null;editBase=null;prefill(row);$("entry").textContent="Copy transaction";$("save").textContent="Save as new";
  message("Review the copy before saving. The original will not change.");
 }
 function dateFilter(){
@@ -132,7 +161,16 @@ function render(){
   }
   const cell=mk("td"),change=mk("button","Edit"),copy=mk("button","Copy"),del=mk("button","Delete");
   change.addEventListener("click",()=>startEdit(row));copy.className="secondary";copy.addEventListener("click",()=>startCopy(row));
-  del.addEventListener("click",()=>{if(!confirm("Delete this transaction?"))return;state.transactions=state.transactions.filter(x=>x.id!==row.id);if(edit===row.id)resetForm();persist();message("Transaction deleted.");});
+  del.addEventListener("click",async()=>{
+   if(pending||!confirm("Delete this transaction?"))return;
+   const saved=await changeJournal(latest=>{
+    if(!rowEqual(latest.transactions.find(x=>x.id===row.id),row))
+      conflict("Not deleted. This transaction changed in another tab. Review the latest record first.");
+    latest.transactions=latest.transactions.filter(x=>x.id!==row.id);
+    return latest;
+   });
+   if(saved){if(edit===row.id)resetForm();message("Transaction deleted.");}
+  });
   cell.setAttribute("role","cell");cell.append(change,copy,del);tr.append(cell);return tr;
  }));
 }
@@ -141,29 +179,57 @@ $("clear-dates").addEventListener("click",()=>{$("date-from").value="";$("date-t
 $("type").addEventListener("change",()=>select("category",cats[$("type").value]));
 $("month").addEventListener("input",()=>{if(!monthKey($("month").value))$("month").value=localDate().slice(0,7);render();});
 $("filter").addEventListener("change",render);$("search").addEventListener("input",render);$("csv-export").addEventListener("click",downloadCSV);$("cancel").addEventListener("click",resetForm);
-$("transaction").addEventListener("submit",e=>{
- e.preventDefault();const date=$("date").value, amount=cents($("amount").value),type=$("type").value,category=$("category").value,note=$("note").value.trim();
+$("transaction").addEventListener("submit",async e=>{
+ e.preventDefault();if(pending)return;
+ const date=$("date").value, amount=cents($("amount").value),type=$("type").value,category=$("category").value,note=$("note").value.trim();
  if(!day(date)||amount===null||!cats[type]?.includes(category)||note.length>100){message("Check the date, amount, category and note.");return;}
- if(!edit&&state.transactions.length>=3000){message("This browser journal supports up to 3,000 transactions.");return;}
- const changed=Boolean(edit);const id=edit??(crypto.randomUUID?.()||("record-"+Date.now()+"-"+Math.random().toString(36).slice(2)));
- const row={id,date,type,category,cents:amount,note};state.transactions=edit?state.transactions.map(x=>x.id===edit?row:x):[...state.transactions,row];
- $("month").value=date.slice(0,7); resetForm();persist();message(changed?"Transaction updated.":"Transaction added.");
+ const previous=editBase, id=edit??(crypto.randomUUID?.()||("record-"+Date.now()+"-"+Math.random().toString(36).slice(2)));
+ const row={id,date,type,category,cents:amount,note};
+ const saved=await changeJournal(latest=>{
+  const current=latest.transactions.find(x=>x.id===id);
+  if(previous&&!rowEqual(current,previous))conflict("Not saved. This transaction changed in another tab. Your form was kept; reopen the latest record to edit it.");
+  if(!previous&&current)conflict("Not saved. Please retry this new transaction.");
+  if(!previous&&latest.transactions.length>=3000)conflict("This browser journal supports up to 3,000 transactions.");
+  latest.transactions=previous?latest.transactions.map(x=>x.id===id?row:x):[...latest.transactions,row];
+  return latest;
+ });
+ if(saved){$("month").value=date.slice(0,7);resetForm();render();message(previous?"Transaction updated.":"Transaction added.");}
 });
-$("budget").addEventListener("submit",e=>{
- e.preventDefault();const mon=$("month").value,category=$("budget-category").value,limit=cents($("limit").value,true);
+for(const id of ["month","budget-category"])$(id).addEventListener("change",()=>{budgetDraft=null;});
+$("limit").addEventListener("input",()=>{
+ const mon=$("month").value, category=$("budget-category").value;
+ if(budgetDraft?.mon===mon&&budgetDraft?.category===category)return;
+ budgetDraft={mon,category,value:state.budgets[mon]?.[category]??0};
+});
+$("budget").addEventListener("submit",async e=>{
+ e.preventDefault();if(pending)return;
+ const mon=$("month").value,category=$("budget-category").value,limit=cents($("limit").value,true);
  if(!monthKey(mon)||limit===null||!cats.expense.includes(category)){message("Select a month, category, and valid limit.");return;}
- const row={...(state.budgets[mon]??{})};if(limit===0)delete row[category];else row[category]=limit;
- if(Object.keys(row).length)state.budgets[mon]=row;else delete state.budgets[mon];
- persist();message(limit?"Monthly limit saved.":"Monthly limit removed.");
+ const original=(budgetDraft?.mon===mon&&budgetDraft?.category===category)?budgetDraft.value:(state.budgets[mon]?.[category]??0);
+ const saved=await changeJournal(latest=>{
+  if((latest.budgets[mon]?.[category]??0)!==original)conflict("The same budget limit changed in another tab. Your form was kept. Select the month and category again before retrying.");
+  const row={...(latest.budgets[mon]??{})};
+  if(limit===0)delete row[category];else row[category]=limit;
+  if(Object.keys(row).length)latest.budgets[mon]=row;else delete latest.budgets[mon];
+  return latest;
+ });
+ if(saved){budgetDraft=null;message(limit?"Monthly limit saved.":"Monthly limit removed.");}
 });
 $("export").addEventListener("click",()=>{const link=mk("a");const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:"application/json"}));link.href=url;link.download="moneymap-backup.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);message("Backup download started.");});
 $("import").addEventListener("change",async e=>{
  const file=e.target.files?.[0];if(!file)return;
  try{
   if(file.size>2*1024*1024)throw Error("Backup exceeds 2 MiB.");
-  const incoming=normalized(JSON.parse(await file.text())),byId=new Set(state.transactions.map(x=>x.id)),newRows=incoming.transactions.filter(x=>!byId.has(x.id));
-  const budgets={...state.budgets};for(const [m,r] of Object.entries(incoming.budgets))budgets[m]={...r,...(budgets[m]??{})};
-  state=normalized({version:1,transactions:[...state.transactions,...newRows],budgets});persist();message("Imported "+newRows.length+" new transactions.");
+  const incoming=normalized(JSON.parse(await file.text()));let imported=0;
+  const saved=await changeJournal(latest=>{
+   const byId=new Set(latest.transactions.map(x=>x.id)),newRows=incoming.transactions.filter(x=>!byId.has(x.id));
+   if(latest.transactions.length+newRows.length>3000)conflict("Backup not restored. The merged journal would exceed 3,000 transactions.");
+   const budgets={...latest.budgets};
+   for(const [m,r] of Object.entries(incoming.budgets))budgets[m]={...r,...(budgets[m]??{})};
+   imported=newRows.length;
+   return {version:1,transactions:[...latest.transactions,...newRows],budgets};
+  });
+  if(saved)message("Imported "+imported+" new transactions.");
  }catch(err){message("Backup not restored. "+(err instanceof SyntaxError?"Choose a valid JSON backup.":err.message));}finally{e.target.value="";}
 });
 $("month").value=localDate().slice(0,7);select("budget-category",cats.expense);resetForm();render();
